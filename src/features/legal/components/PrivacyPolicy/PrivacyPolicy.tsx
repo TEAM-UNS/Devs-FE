@@ -10,7 +10,7 @@ import {
 
 /* 문구는 팀이 정리한 개인정보 처리방침(2026/10/29 적용) 그대로다. 바꿀 때는 팀 확인을 받는다 */
 
-const SERVICE_URL = 'https://kangyu.shop/'
+const SERVICE_URL = 'https://unsdevs.cloud/'
 
 // 국외 이전 수령인 연락처(「개인정보 보호법」 제28조의8) — Google 개인정보 문의 창구
 const GOOGLE_PRIVACY_CONTACT = (
