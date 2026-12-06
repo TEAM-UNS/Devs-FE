@@ -11,7 +11,7 @@ import {
 
 /* 문구는 팀이 정리한 서비스 이용약관(2026/10/29 시행) 그대로다. 바꿀 때는 팀 확인을 받는다 */
 
-const SERVICE_URL = 'https://kangyu.shop/'
+const SERVICE_URL = 'https://unsdevs.cloud/'
 
 /** 서비스 이용약관 */
 export function TermsOfService() {
