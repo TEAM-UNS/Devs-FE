@@ -120,8 +120,7 @@
         align-items: center;
         justify-content: center;
         background: #1e2126;
-        /* 캐시로 금방 뜨는 재방문 땐 깜빡이지 않게 늦게 보인다 */
-        animation: boot-in 0.2s 0.3s both;
+        /* 늦게 띄우려고 투명도 0에서 페이드인하면 Chrome이 첫 화면(FCP)으로 세지 않고 그동안 흰 화면도 그대로라 바로 보인다 */
       }
       .boot-logo {
         position: relative;
@@ -173,11 +172,6 @@
         overflow: hidden;
         clip-path: inset(50%);
         white-space: nowrap;
-      }
-      @keyframes boot-in {
-        from {
-          opacity: 0;
-        }
       }
       /* 착지 x — 글자 가운데. 0~10%는 위에서 떨어져 들어오고 82~100%는 튀어 나가며 사라진다 */
       @keyframes boot-orb-x {
@@ -314,7 +308,6 @@
         }
       }
       @media (prefers-reduced-motion: reduce) {
-        .boot,
         .boot-logo svg {
           animation: none;
         }
