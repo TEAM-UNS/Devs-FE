@@ -172,6 +172,8 @@
         overflow: hidden;
         clip-path: inset(50%);
         white-space: nowrap;
+        /* 앱 글꼴(Pretendard 2MB)을 쓰면 CSS가 오자마자 글꼴을 받기 시작해 JS와 대역폭을 나눠 써서 페이지가 늦게 뜬다 */
+        font-family: system-ui, sans-serif;
       }
       /* 착지 x — 글자 가운데. 0~10%는 위에서 떨어져 들어오고 82~100%는 튀어 나가며 사라진다 */
       @keyframes boot-orb-x {
