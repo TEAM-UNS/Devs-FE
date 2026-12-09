@@ -1,9 +1,40 @@
 import { fileURLToPath, URL } from 'node:url'
-import { loadEnv } from 'vite'
+import { loadEnv, type Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { sentryVitePlugin } from '@sentry/vite-plugin'
+
+/**
+ * 첫 진입 CSS를 index.html 안 <style>로 옮긴다
+ * 따로 받으면 렌더링을 막는 이 CSS가 JS 20여 개와 대역폭을 나눠 써서, HTML에 든 로딩 화면이 CSS 도착까지 못 뜬다
+ */
+function inlineEntryCss(): Plugin {
+  return {
+    name: 'inline-entry-css',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_, bundle) {
+      const html = bundle['index.html']
+      if (html?.type !== 'asset') return
+
+      let source = String(html.source)
+      for (const [fileName, file] of Object.entries(bundle)) {
+        if (file.type !== 'asset' || !fileName.endsWith('.css')) continue
+        const link = source
+          .match(/<link rel="stylesheet"[^>]*>/g)
+          ?.find((tag) => tag.includes(`href="/${fileName}"`))
+        if (!link) continue
+        // 파일은 남겨 둔다. 지우면 이 CSS를 참조하는 다른 곳이 생겼을 때 조용히 깨진다
+        source = source.replace(
+          link,
+          () => `<style>${String(file.source)}</style>`,
+        )
+      }
+      html.source = source
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -16,6 +47,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
+      inlineEntryCss(),
       /* 소스맵을 Sentry에 올려 압축된 스택을 원래 코드로 되돌린다.
          토큰이 없는 환경(CI, 다른 사람 로컬)에서는 빌드가 깨지지 않도록 건너뛴다 */
       ...(sentryAuthToken
