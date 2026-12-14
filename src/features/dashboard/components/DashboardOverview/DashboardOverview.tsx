@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query'
 import { trackEvent } from '@/shared/analytics'
 import { getAccessToken, majorLabel, majorQueries } from '@/shared/api'
 import { dashboardQueries } from '../../api'
-import { useFilterMode } from '../../hooks/useFilterMode'
 import {
   ALL_MAJORS_LABEL,
   COMPANY_SIZES,
@@ -57,15 +56,13 @@ function differsFromDefault(filters: DashboardFilters): boolean {
  * 메인페이지 본문 — KPI 카드 4장 + 차트 카드 3종.
  * 폭·간격은 Figma 1920(1396:5346)·834(2336:11058)·390(2336:13015) 프레임 기준이다.
  *
- * 필터 시작값은 원격 플래그(필터 기억 실험)로 정한다. 플래그는 기다리지 않는다(useFilterMode)
+ * 필터는 이 기기에 남은 마지막 선택으로 시작한다. 없으면 기본값(docs/experiments/dashboard-filter-memory.md)
  */
 export function DashboardOverview() {
-  const { mode, flagSource } = useFilterMode()
-
   // 시작값은 처음 그릴 때 한 번만 정한다. 보고 있는 필터가 중간에 바뀌지 않게
   const [start] = useState(() => {
     const saved = loadFilters()
-    const filters = mode === 'remember' && saved ? saved : DEFAULT_FILTERS
+    const filters = saved ?? DEFAULT_FILTERS
     return { saved, filters }
   })
 
@@ -92,13 +89,11 @@ export function DashboardOverview() {
   )
   const rising = useQuery(dashboardQueries.rising(period, activeMajorId))
 
-  // 실험 노출 — 어떤 방식으로 어떤 값에서 시작했는지. 시작값은 바뀌지 않아 한 번만 보낸다
-  // 저장값과 wouldDiffer는 A 방문에서도 남겨, 기억했다면 화면이 달라졌을 방문끼리 비교할 수 있게 한다
-  // 회원만 리포트·챗봇으로 갈 수 있어 주 지표가 로그인 여부에 크게 흔들리므로 함께 남긴다
+  // 어떤 값에서 시작했는지. 시작값은 바뀌지 않아 한 번만 보낸다
+  // wouldDiffer는 기억이 실제로 화면을 바꾼 방문인지 — 기억 기능이 얼마나 쓰이는지 본다
+  // 회원만 리포트·챗봇으로 갈 수 있어 이동 비율이 로그인 여부에 크게 흔들리므로 함께 남긴다
   useEffect(() => {
     trackEvent('Dashboard Viewed', {
-      filterMode: mode,
-      flagSource,
       loggedIn: isLoggedIn(),
       startMajorId: start.filters.majorId ?? null,
       startCompanySize: start.filters.companySize,
@@ -109,10 +104,9 @@ export function DashboardOverview() {
       savedPeriod: start.saved?.period ?? null,
       wouldDiffer: start.saved !== null && differsFromDefault(start.saved),
     })
-  }, [mode, flagSource, start])
+  }, [start])
 
-  // 직접 바꿀 때만 남긴다. 들어올 때 저장하면 기본값(A)이 마지막 선택을 덮어쓴다
-  // A 기간에도 남겨 두어 B로 바뀐 첫날부터 기억이 동작한다
+  // 직접 바꿀 때만 저장한다
   const recordChange = <K extends keyof DashboardFilters>(
     filter: K,
     from: DashboardFilters[K],
@@ -125,7 +119,6 @@ export function DashboardOverview() {
       [filter]: to,
     })
     trackEvent('Dashboard Filter Changed', {
-      filterMode: mode,
       filter,
       from: from ?? null,
       to: to ?? null,
