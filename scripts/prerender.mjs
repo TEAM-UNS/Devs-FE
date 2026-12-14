@@ -76,6 +76,13 @@ async function loadPreviousSnapshot(name) {
 
 async function prepareData(page, client) {
   if (!page.prefetch) return null
+  // CI는 진짜 API가 없고 E2E가 브라우저 요청을 가로채 응답한다. 데이터 없이 그려 브라우저가 불러오게 둔다
+  if (process.env.PRERENDER_WITHOUT_DATA) {
+    console.log(
+      `[prerender] ${page.path} 데이터 없이 그린다 (PRERENDER_WITHOUT_DATA)`,
+    )
+    return null
+  }
   const name = nameOf(page.path)
   try {
     await page.prefetch(client)
