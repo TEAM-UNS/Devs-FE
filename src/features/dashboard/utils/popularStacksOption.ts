@@ -69,7 +69,8 @@ function gradientFor(height: number) {
 /** 사용자가 모션 최소화를 켰으면 애니메이션을 끈다 (캔버스엔 motion-reduce 유틸리티가 안 먹는다). */
 function prefersReducedMotion() {
   return (
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    // 빌드(Node)엔 window가 없어 globalThis로 읽는다. 차트는 브라우저에서만 그려져 값 차이가 HTML에 안 남는다
+    globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
   )
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useMediaQuery } from '@/shared/hooks/useMediaQuery'
 
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
 
@@ -9,11 +10,8 @@ const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
  * @param duration 올라가는 데 걸리는 시간(ms)
  */
 export function useCountUp(target: number, start: boolean, duration = 1500) {
-  const [reduceMotion] = useState(
-    () =>
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia(REDUCED_MOTION).matches,
-  )
+  // 렌더 중에 matchMedia를 바로 읽으면 빌드(Node)에서 터진다. 이 훅은 첫 렌더를 false로 두고 실제 값으로 바꾼다
+  const reduceMotion = useMediaQuery(REDUCED_MOTION)
   const [value, setValue] = useState(0)
 
   useEffect(() => {

@@ -1,10 +1,10 @@
 import { Suspense, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { useLatestRoadmapProgress } from '@/features/roadmap'
-import { getAccessToken } from '@/shared/api'
 import { AppSidebar, SidebarDrawer } from '@/shared/components/AppSidebar'
 import { MenuIcon } from '@/shared/components/icons'
 import { ROUTES } from '@/shared/constants'
+import { useLoggedIn } from '@/shared/hooks/useLoggedIn'
 import { cn } from '@/shared/utils/cn'
 
 /* 화면 코드는 금방 받으므로 본문은 비워 두고 사이드바만 보인다. 데이터를 기다리는 동안의 스켈레톤은
@@ -21,7 +21,7 @@ const routeFallback = (
  */
 export function RootLayout() {
   const location = useLocation()
-  const loggedIn = Boolean(getAccessToken())
+  const loggedIn = useLoggedIn()
   // 비로그인 챗봇은 잠금 안내라, 다른 화면처럼 앱 사이드바를 둬서 메뉴로 나갈 수 있게 한다
   const isChatPage = location.pathname === ROUTES.chat && loggedIn
   // 사이드바 진행도는 가장 최근 로드맵의 학습률. 로그인 전에는 부르지 않는다

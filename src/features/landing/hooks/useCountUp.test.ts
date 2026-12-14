@@ -3,7 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useCountUp } from './useCountUp'
 
 function mockReducedMotion(matches: boolean) {
-  window.matchMedia = vi.fn().mockReturnValue({ matches })
+  window.matchMedia = vi.fn().mockReturnValue({
+    matches,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })
 }
 
 describe('useCountUp', () => {
