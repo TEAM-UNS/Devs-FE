@@ -7,6 +7,7 @@
  *    Pages는 없는 경로를 전부 index.html로 보내는데, 그게 랜딩이 되면 /login에서도 랜딩이 먼저 보이기 때문
  * 4. 데이터를 미리 채우는 페이지는 스냅샷을 prerender-snapshots/에 남긴다. 다음 빌드 때 API가 실패하면
  *    지금 배포된 사이트에서 그걸 받아 쓴다. 그것도 안 되면 빌드를 실패시켜 지금 배포가 그대로 남게 한다
+ * 5. robots.txt·sitemap.xml을 만든다. 공개 페이지 목록을 PUBLIC_PAGES 하나로 맞추려고 파일로 두지 않는다
  */
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -167,4 +168,25 @@ const redirects = server
 await writeFile(`${dist}_redirects`, `${redirects}\n`)
 console.log(
   `[prerender] _redirects ${server.shellPaths().length}개 경로 → ${shellTarget}`,
+)
+
+// 운영(main 브랜치 빌드)만 색인을 허용한다. 스테이지·미리보기 주소가 검색 결과에 섞이지 않게 한다
+const indexable = process.env.CF_PAGES_BRANCH === 'main'
+const robots = indexable
+  ? `User-agent: *\nAllow: /\n\nSitemap: ${SITE_ORIGIN}/sitemap.xml\n`
+  : 'User-agent: *\nDisallow: /\n'
+await writeFile(`${dist}robots.txt`, robots)
+
+// lastmod는 빌드마다 데이터가 바뀌는 페이지에만 단다. 나머지는 정확한 날짜가 없어 비워 둔다
+const today = new Date().toISOString().slice(0, 10)
+const urls = server.PUBLIC_PAGES.map((page) => {
+  const lastmod = page.prefetch ? `<lastmod>${today}</lastmod>` : ''
+  return `  <url><loc>${SITE_ORIGIN}${page.path}</loc>${lastmod}</url>`
+}).join('\n')
+await writeFile(
+  `${dist}sitemap.xml`,
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`,
+)
+console.log(
+  `[prerender] robots.txt (${indexable ? '색인 허용' : '색인 막음'}), sitemap.xml ${server.PUBLIC_PAGES.length}개 주소`,
 )
