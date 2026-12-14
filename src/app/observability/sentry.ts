@@ -35,3 +35,20 @@ export function reportRenderError(
   // 훅을 넘기면 React 기본 콘솔 출력이 사라져 다시 남긴다
   console.error(error)
 }
+
+/**
+ * React가 스스로 복구한 오류. 대부분 미리 그린 HTML과 브라우저 첫 렌더가 달라 그 부분을 새로 그린 경우다
+ * 화면은 맞게 다시 그려져 사용자에겐 오류가 아니라 경고로 낮춰 남긴다. 기본 동작은 전역 오류로 올려 에러로 쌓인다
+ * 기억한 필터로 시작하는 대시보드처럼 알고도 다른 경우가 있어서다. 다른 화면에서 늘면 경고 목록에서 찾는다
+ */
+export function reportRecoverableError(
+  error: unknown,
+  errorInfo: { componentStack?: string },
+) {
+  Sentry.captureException(error, {
+    level: 'warning',
+    tags: { react: 'recoverable' },
+    contexts: { react: { componentStack: errorInfo.componentStack ?? '' } },
+  })
+  console.warn(error)
+}

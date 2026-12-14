@@ -14,6 +14,7 @@ export default tseslint.config(
   {
     ignores: [
       'dist',
+      'dist-ssr',
       'coverage',
       'playwright-report',
       'test-results',
@@ -187,9 +188,14 @@ export default tseslint.config(
     },
   },
 
-  // 설정 파일 / E2E는 Node 환경 전역 사용
+  // 설정 파일 / E2E / 빌드 스크립트는 Node 환경 전역 사용
   {
-    files: ['*.config.{ts,js}', 'playwright.config.ts', 'e2e/**/*.{ts,tsx}'],
+    files: [
+      '*.config.{ts,js}',
+      'playwright.config.ts',
+      'e2e/**/*.{ts,tsx}',
+      'scripts/**/*.mjs',
+    ],
     languageOptions: { globals: globals.node },
   },
 

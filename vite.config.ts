@@ -37,7 +37,7 @@ function inlineEntryCss(): Plugin {
 }
 
 // https://vite.dev/config/
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, isSsrBuild }) => {
   /* 접두사를 비워 VITE_ 가 아닌 변수까지 읽는다. 소스맵 업로드용 토큰은 브라우저로 나가면
      안 되는 값이라 VITE_ 를 붙이지 않았고, 그래서 import.meta.env 로는 못 읽는다 */
   const env = loadEnv(mode, process.cwd(), '')
@@ -50,7 +50,8 @@ export default defineConfig(({ mode }) => {
       inlineEntryCss(),
       /* 소스맵을 Sentry에 올려 압축된 스택을 원래 코드로 되돌린다.
          토큰이 없는 환경(CI, 다른 사람 로컬)에서는 빌드가 깨지지 않도록 건너뛴다 */
-      ...(sentryAuthToken
+      // 빌드용 진입점(dist-ssr)은 배포되지 않아 소스맵을 올릴 필요가 없다
+      ...(sentryAuthToken && !isSsrBuild
         ? [
             sentryVitePlugin({
               authToken: sentryAuthToken,
@@ -68,7 +69,7 @@ export default defineConfig(({ mode }) => {
       /* Sentry가 스택을 되돌리려면 소스맵이 있어야 한다. 올린 뒤에는 위에서 지운다
          토큰이 없으면 지우는 단계도 건너뛰므로 아예 만들지 않는다
          만들어두면 .map 파일이 그대로 배포돼 원본 코드가 공개된다 */
-      sourcemap: Boolean(sentryAuthToken),
+      sourcemap: Boolean(sentryAuthToken) && !isSsrBuild,
     },
     resolve: {
       alias: {
