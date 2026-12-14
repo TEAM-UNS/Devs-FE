@@ -66,7 +66,11 @@ async function loadPreviousSnapshot(name) {
     throw new Error('배포 주소를 몰라 지난 스냅샷을 받을 수 없다 (로컬 빌드)')
   }
   const response = await fetch(`${origin}/${SNAPSHOT_DIR}/${name}.json`)
-  if (!response.ok) throw new Error(`지난 스냅샷 응답 ${response.status}`)
+  // 아직 스냅샷이 없는 배포는 Pages가 없는 경로를 index.html로 주어 200 + HTML이 온다
+  const type = response.headers.get('content-type') ?? ''
+  if (!response.ok || !type.includes('json')) {
+    throw new Error(`지난 스냅샷이 없다 (${response.status} ${type})`)
+  }
   return response.json()
 }
 
