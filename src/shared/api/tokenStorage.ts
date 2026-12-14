@@ -1,6 +1,9 @@
 const ACCESS_TOKEN_KEY = 'uns-access-token'
 const REFRESH_TOKEN_KEY = 'uns-refresh-token'
 
+// 빌드 때 공개 페이지를 Node에서 미리 그리며 대시보드 API를 부른다. 그때는 저장소가 없어 비로그인으로 본다
+const hasStorage = () => typeof localStorage !== 'undefined'
+
 export interface AuthTokens {
   accessToken: string
   refreshToken: string
@@ -12,11 +15,13 @@ export interface AuthTokens {
  * - `AuthGate` 라우트 가드 — 없으면 그 화면의 잠금 안내를 그림 (`RootLayout`은 사이드바 모양만)
  */
 export function getAccessToken(): string | null {
+  if (!hasStorage()) return null
   return localStorage.getItem(ACCESS_TOKEN_KEY)
 }
 
 /** 리슈에 쓸 refreshToken */
 export function getRefreshToken(): string | null {
+  if (!hasStorage()) return null
   return localStorage.getItem(REFRESH_TOKEN_KEY)
 }
 
