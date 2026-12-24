@@ -31,7 +31,8 @@ const ANIMATION_EASING = 'cubicOut'
 
 function prefersReducedMotion() {
   return (
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    // 빌드(Node)엔 window가 없어 globalThis로 읽는다. 차트는 브라우저에서만 그려져 값 차이가 HTML에 안 남는다
+    globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
   )
 }
 
