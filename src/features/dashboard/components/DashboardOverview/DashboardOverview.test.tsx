@@ -1,5 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { renderToString } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   MOCK_COMPANY_SIZE,
@@ -9,6 +11,7 @@ import {
   MOCK_SUMMARY_EMPTY,
 } from '@/test/fixtures/dashboard'
 import { MOCK_MAJORS } from '@/test/fixtures/majors'
+import { get } from '@/shared/api/http'
 import { renderWithQuery } from '@/test/renderWithQuery'
 import { DashboardOverview } from './DashboardOverview'
 
@@ -252,6 +255,38 @@ describe('필터 기억', () => {
       savedPeriod: 'WEEK',
       wouldDiffer: true,
     })
+  })
+
+  it('미리 그린 HTML을 이어받아도 어긋나지 않고 마지막 선택으로 바뀐다', async () => {
+    const page = (
+      <QueryClientProvider client={new QueryClient()}>
+        <DashboardOverview />
+      </QueryClientProvider>
+    )
+    const container = document.createElement('div')
+    document.body.append(container)
+    container.innerHTML = renderToString(page)
+    // 빌드 때는 저장값이 없으니 HTML을 만든 뒤에 넣는다
+    localStorage.setItem(SAVED_KEY, JSON.stringify(saved))
+
+    vi.mocked(get).mockClear()
+    const onRecoverableError = vi.fn()
+    render(page, { container, hydrate: true, onRecoverableError })
+
+    expect(await screen.findByText('대기업')).toBeInTheDocument()
+    expect(onRecoverableError).not.toHaveBeenCalled()
+    // 기본 필터로는 부르지 않고 저장값으로 한 번만 부른다
+    const sizeCalls = vi
+      .mocked(get)
+      .mock.calls.filter(
+        ([path]) => path === '/dashboard/company-size-tech-stacks',
+      )
+    expect(sizeCalls).toHaveLength(1)
+    expect(trackEvent).toHaveBeenCalledTimes(1)
+    expect(trackEvent).toHaveBeenCalledWith(
+      'Dashboard Viewed',
+      expect.objectContaining({ startCompanySize: 'LARGE', hadSaved: true }),
+    )
   })
 
   it('저장값이 없으면 기본값으로 시작하고, 들어온 것만으로 저장하지 않는다', async () => {

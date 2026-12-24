@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { trackEvent } from '@/shared/analytics'
 import { getAccessToken, majorLabel, majorQueries } from '@/shared/api'
+import { useIsClient } from '@/shared/hooks/useIsClient'
 import { dashboardQueries } from '../../api'
 import {
   ALL_MAJORS_LABEL,
@@ -59,19 +60,17 @@ function differsFromDefault(filters: DashboardFilters): boolean {
  * 필터는 이 기기에 남은 마지막 선택으로 시작한다. 없으면 기본값(docs/experiments/dashboard-filter-memory.md)
  */
 export function DashboardOverview() {
-  // 시작값은 처음 그릴 때 한 번만 정한다. 보고 있는 필터가 중간에 바뀌지 않게
-  const [start] = useState(() => {
-    const saved = loadFilters()
-    const filters = saved ?? DEFAULT_FILTERS
-    return { saved, filters }
-  })
+  // 미리 그린 HTML은 기본 필터라, 첫 렌더는 기본값으로 맞추고 바로 저장값으로 바꾼다
+  const isClient = useIsClient()
+  const saved = useMemo(() => (isClient ? loadFilters() : null), [isClient])
+  const start = saved ?? DEFAULT_FILTERS
 
   // 선택 상태를 카드가 아니라 이 조립 지점이 갖는 이유: 전공 필터가 막대뿐 아니라
   // 규모·급상승 조회까지 함께 바꾸므로, 상태가 그 카드들보다 위에 있어야 한다.
   // 값은 서버에 그대로 넘어가고, 쿼리 키에 들어가 있어 선택이 바뀌면 자동으로 다시 부른다.
-  const [majorId, setMajorId] = useState(start.filters.majorId)
-  const [companySize, setCompanySize] = useState(start.filters.companySize)
-  const [period, setPeriod] = useState(start.filters.period)
+  // 직접 고르기 전(null)에는 시작값을 쓴다
+  const [picked, setPicked] = useState<DashboardFilters | null>(null)
+  const { majorId, companySize, period } = picked ?? start
 
   const majors = useQuery(majorQueries.list())
   // 칩 라벨은 회원가입과 같은 전공 표기를 쓴다. '전체'는 major_id를 안 보내는 경우다.
@@ -83,41 +82,47 @@ export function DashboardOverview() {
       : majorId
 
   const summary = useQuery(dashboardQueries.summary())
-  const popular = useQuery(dashboardQueries.popular(activeMajorId))
-  const companies = useQuery(
-    dashboardQueries.companySize(companySize, activeMajorId),
-  )
-  const rising = useQuery(dashboardQueries.rising(period, activeMajorId))
+  // 저장값을 읽기 전엔 쉬어, 저장값이 있는 사람이 안 쓸 기본 필터 요청을 보내지 않게 한다
+  const popular = useQuery({
+    ...dashboardQueries.popular(activeMajorId),
+    enabled: isClient,
+  })
+  const companies = useQuery({
+    ...dashboardQueries.companySize(companySize, activeMajorId),
+    enabled: isClient,
+  })
+  const rising = useQuery({
+    ...dashboardQueries.rising(period, activeMajorId),
+    enabled: isClient,
+  })
 
-  // 어떤 값에서 시작했는지. 시작값은 바뀌지 않아 한 번만 보낸다
+  // 어떤 값에서 시작했는지. 저장값을 읽은 뒤 한 번만 보낸다
   // wouldDiffer는 기억이 실제로 화면을 바꾼 방문인지 — 기억 기능이 얼마나 쓰이는지 본다
   // 회원만 리포트·챗봇으로 갈 수 있어 이동 비율이 로그인 여부에 크게 흔들리므로 함께 남긴다
   useEffect(() => {
+    if (!isClient) return
     trackEvent('Dashboard Viewed', {
       loggedIn: isLoggedIn(),
-      startMajorId: start.filters.majorId ?? null,
-      startCompanySize: start.filters.companySize,
-      startPeriod: start.filters.period,
-      hadSaved: start.saved !== null,
-      savedMajorId: start.saved?.majorId ?? null,
-      savedCompanySize: start.saved?.companySize ?? null,
-      savedPeriod: start.saved?.period ?? null,
-      wouldDiffer: start.saved !== null && differsFromDefault(start.saved),
+      startMajorId: start.majorId ?? null,
+      startCompanySize: start.companySize,
+      startPeriod: start.period,
+      hadSaved: saved !== null,
+      savedMajorId: saved?.majorId ?? null,
+      savedCompanySize: saved?.companySize ?? null,
+      savedPeriod: saved?.period ?? null,
+      wouldDiffer: saved !== null && differsFromDefault(saved),
     })
-  }, [start])
+  }, [isClient, saved, start])
 
   // 직접 바꿀 때만 저장한다
-  const recordChange = <K extends keyof DashboardFilters>(
+  const changeFilter = <K extends keyof DashboardFilters>(
     filter: K,
     from: DashboardFilters[K],
     to: DashboardFilters[K],
   ) => {
-    saveFilters({
-      majorId: activeMajorId,
-      companySize,
-      period,
-      [filter]: to,
-    })
+    const next = { majorId: activeMajorId, companySize, period, [filter]: to }
+    setPicked(next)
+    saveFilters(next)
     trackEvent('Dashboard Filter Changed', {
       filter,
       from: from ?? null,
@@ -139,8 +144,7 @@ export function DashboardOverview() {
       (major) => majorLabel(major.major) === label,
     )?.id
     if (next === activeMajorId) return
-    setMajorId(next)
-    recordChange('majorId', activeMajorId, next)
+    changeFilter('majorId', activeMajorId, next)
   }
 
   const stepCompanySize = (direction: -1 | 1) => {
@@ -152,15 +156,13 @@ export function DashboardOverview() {
       COMPANY_SIZES[
         (current + direction + COMPANY_SIZES.length) % COMPANY_SIZES.length
       ].value
-    setCompanySize(next)
-    recordChange('companySize', companySize, next)
+    changeFilter('companySize', companySize, next)
   }
 
   const selectPeriod = (label: string) => {
     const found = RISING_PERIODS.find((item) => item.label === label)
     if (!found || found.value === period) return
-    setPeriod(found.value)
-    recordChange('period', period, found.value)
+    changeFilter('period', period, found.value)
   }
 
   const kpis = summary.data ? toKpiMetrics(summary.data) : NO_KPIS
