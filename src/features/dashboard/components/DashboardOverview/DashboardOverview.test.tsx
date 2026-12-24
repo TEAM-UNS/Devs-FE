@@ -1,5 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { renderToString } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   MOCK_COMPANY_SIZE,
@@ -9,6 +11,7 @@ import {
   MOCK_SUMMARY_EMPTY,
 } from '@/test/fixtures/dashboard'
 import { MOCK_MAJORS } from '@/test/fixtures/majors'
+import { get } from '@/shared/api/http'
 import { renderWithQuery } from '@/test/renderWithQuery'
 import { DashboardOverview } from './DashboardOverview'
 
@@ -20,19 +23,12 @@ vi.mock('../../hooks/useEChart', () => ({
   useEChart: () => ({ current: null }),
 }))
 
-/* 필터 기억 실험의 모드. 플래그는 원격이라 여기서 정해 끼운다 */
-let filterMode: 'default' | 'remember' | 'fallback' = 'default'
-vi.mock('../../hooks/useFilterMode', () => ({
-  useFilterMode: () => ({ mode: filterMode, flagSource: 'cache' }),
-}))
-
 const { trackEvent } = vi.hoisted(() => ({ trackEvent: vi.fn() }))
 vi.mock('@/shared/analytics', () => ({ trackEvent }))
 
 const SAVED_KEY = 'uns-dashboard-filters'
 
 beforeEach(() => {
-  filterMode = 'default'
   localStorage.clear()
   trackEvent.mockClear()
 })
@@ -233,11 +229,10 @@ describe('DashboardOverview', () => {
   })
 })
 
-describe('필터 기억 실험', () => {
+describe('필터 기억', () => {
   const saved = { majorId: 1, companySize: 'LARGE', period: 'WEEK' }
 
-  it('기억 모드면 마지막 선택으로 시작한다', async () => {
-    filterMode = 'remember'
+  it('마지막 선택으로 시작한다', async () => {
     localStorage.setItem(SAVED_KEY, JSON.stringify(saved))
     renderWithQuery(<DashboardOverview />)
 
@@ -250,8 +245,6 @@ describe('필터 기억 실험', () => {
       'true',
     )
     expect(trackEvent).toHaveBeenCalledWith('Dashboard Viewed', {
-      filterMode: 'remember',
-      flagSource: 'cache',
       loggedIn: false,
       startMajorId: 1,
       startCompanySize: 'LARGE',
@@ -264,23 +257,52 @@ describe('필터 기억 실험', () => {
     })
   })
 
-  it('기본 모드면 저장값이 있어도 기본값으로 시작하고, 들어온 것만으로 저장값을 덮지 않는다', async () => {
+  it('미리 그린 HTML을 이어받아도 어긋나지 않고 마지막 선택으로 바뀐다', async () => {
+    const page = (
+      <QueryClientProvider client={new QueryClient()}>
+        <DashboardOverview />
+      </QueryClientProvider>
+    )
+    const container = document.createElement('div')
+    document.body.append(container)
+    container.innerHTML = renderToString(page)
+    // 빌드 때는 저장값이 없으니 HTML을 만든 뒤에 넣는다
     localStorage.setItem(SAVED_KEY, JSON.stringify(saved))
+
+    vi.mocked(get).mockClear()
+    const onRecoverableError = vi.fn()
+    render(page, { container, hydrate: true, onRecoverableError })
+
+    expect(await screen.findByText('대기업')).toBeInTheDocument()
+    expect(onRecoverableError).not.toHaveBeenCalled()
+    // 기본 필터로는 부르지 않고 저장값으로 한 번만 부른다
+    const sizeCalls = vi
+      .mocked(get)
+      .mock.calls.filter(
+        ([path]) => path === '/dashboard/company-size-tech-stacks',
+      )
+    expect(sizeCalls).toHaveLength(1)
+    expect(trackEvent).toHaveBeenCalledTimes(1)
+    expect(trackEvent).toHaveBeenCalledWith(
+      'Dashboard Viewed',
+      expect.objectContaining({ startCompanySize: 'LARGE', hadSaved: true }),
+    )
+  })
+
+  it('저장값이 없으면 기본값으로 시작하고, 들어온 것만으로 저장하지 않는다', async () => {
     renderWithQuery(<DashboardOverview />)
 
     expect(
       await screen.findByRole('button', { name: 'Backend' }),
     ).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByText('스타트업')).toBeInTheDocument()
-    expect(JSON.parse(localStorage.getItem(SAVED_KEY) ?? '{}')).toEqual(saved)
-    // A 방문에도 저장값을 남겨, 기억했다면 달라졌을 방문인지 알 수 있다
+    expect(localStorage.getItem(SAVED_KEY)).toBeNull()
     expect(trackEvent).toHaveBeenCalledWith(
       'Dashboard Viewed',
       expect.objectContaining({
-        filterMode: 'default',
         startMajorId: null,
-        savedMajorId: 1,
-        wouldDiffer: true,
+        hadSaved: false,
+        wouldDiffer: false,
       }),
     )
   })
@@ -299,7 +321,7 @@ describe('필터 기억 실험', () => {
     )
   })
 
-  it('기본 모드에서도 직접 바꾼 선택은 남기고 변경 이벤트를 보낸다', async () => {
+  it('직접 바꾼 선택은 남기고 변경 이벤트를 보낸다', async () => {
     renderWithQuery(<DashboardOverview />)
 
     await userEvent.click(
@@ -312,7 +334,6 @@ describe('필터 기억 실험', () => {
       period: 'MONTH',
     })
     expect(trackEvent).toHaveBeenCalledWith('Dashboard Filter Changed', {
-      filterMode: 'default',
       filter: 'majorId',
       from: null,
       to: 1,
@@ -320,7 +341,6 @@ describe('필터 기억 실험', () => {
   })
 
   it('기억한 전공이 목록에 없으면 전체로 본다', async () => {
-    filterMode = 'remember'
     localStorage.setItem(SAVED_KEY, JSON.stringify({ ...saved, majorId: 999 }))
     renderWithQuery(<DashboardOverview />)
 
